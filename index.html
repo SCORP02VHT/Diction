@@ -12,8 +12,15 @@
 <script src="semantic.js"></script><script>
 const el=s=>document.querySelector(s), q=el('textarea'), out=el('main'), statusLine=el('p')
 const skip=new Set("a an at with be but the or of and to in for from into is are has it when i you your my me how who what like someone something that they this their on say want word person feeling about do have can as by then".split(' '))
-function tokens(s){
- return [...new Set((s.toLowerCase().match(/[a-z]+/g)||[]).filter(x=>!skip.has(x)&&x.length>1).map(x=>x.length>4?x.replace(/ies$/,'y').replace(/ing$|ed$|s$/,'').replace(/e$/,''):x))]
+const equivalents=new Map([
+ ['nicely','politely'],['courteously','politely'],['refuse','decline'],
+ ['reject','decline'],['invite','invitation'],['odor','smell'],
+ ['aroma','smell'],['scent','smell'],['kid','childhood'],
+ ['youth','childhood'],['terrified','fear'],['scared','fear'],
+ ['afraid','fear'],['postpone','delay'],['postponing','delaying']
+])
+function tokens(s,expand=false){
+ return [...new Set((s.toLowerCase().match(/[a-z]+/g)||[]).filter(x=>!skip.has(x)&&x.length>1).flatMap(x=>expand&&equivalents.has(x)?[x,equivalents.get(x)]:[x]).map(x=>x.length>4?x.replace(/ies$/,'y').replace(/ing$|ed$|s$/,'').replace(/e$/,''):x))]
 }
 let data,index=new Map(),aliases=new Map(),lengths=[]
 async function start(){
@@ -38,7 +45,7 @@ async function search(){
  out.replaceChildren()
  if(!q.value.trim()){statusLine.textContent=data.length.toLocaleString()+' dictionary entries';return}
  const scores=new Map(),type=el('select').selectedIndex
- for(const k of tokens(q.value)){
+ for(const k of tokens(q.value,el("input").checked)){
  const hits=index.get(k)||[], weight=Math.log(1+data.length/(hits.length+1))
  for(const i of new Set([...hits,...(el('input').checked?aliases.get(k)||[]:[])])){
  const name=data[i][0]
@@ -48,7 +55,7 @@ async function search(){
  }
  const seen=new Set()
  let rows=[...scores].sort((a,b)=>b[1]-a[1])
- if(el('#smart').checked){
+ if(el('#smart').checked && tokens(q.value).length){
   statusLine.textContent='Ranking on your device…'
   const candidates=new Map(rows.slice(0,24))
   for(const [i,item] of data.entries()){
@@ -57,7 +64,7 @@ async function search(){
    if((!type||type===kind)&&!candidates.has(i))candidates.set(i,0)
   }
   try{rows=await rank(q.value,[...candidates])}
-  catch(e){console.error(e);fallback=true;model=null}
+  catch(e){console.error(e);fallback=true;}
   if(current!==revision)return
  }
  for(const [i] of rows){
