@@ -5,11 +5,11 @@
 <header>Diction<small>● &nbsp; On-device search</small></header>
 <h1>What’s the <i>word</i> for…</h1>
 <form><textarea rows=3 maxlength=400 aria-label="Describe the meaning" placeholder="Describe a feeling, an idea, or what you want to say…" required></textarea>
-<section><label><input type=checkbox checked> Include synonyms</label><button>Find words →</button></section></form>
+<section><label><input type=checkbox checked> Include synonyms</label><button>Find words →</button></section></form><label style="display:block;margin-top:14px"><input type=checkbox id=smart> MiniLM · Rank by meaning on this device (≈35 MB first use)</label>
 <nav><small>Try</small> <button>Smell after rain</button><button>Happy and sad</button><button>Politely decline an invitation</button></nav>
 <section><p aria-live=polite>Loading dictionary…</p><select aria-label="Result type"><option>All results<option>Words<option>Phrases<option>Sentences</select></section>
 <main></main><footer>English · Local dictionary <a href="LICENSE.txt">WordNet 3.1 license</a></footer>
-<script>
+<script src="semantic.js"></script><script>
 const el=s=>document.querySelector(s), q=el('textarea'), out=el('main'), statusLine=el('p')
 const skip=new Set("a an at with be but the or of and to in for from into is are has it when i you your my me how who what like someone something that they this their on say want word person feeling about do have can as by then".split(' '))
 function tokens(s){
@@ -31,7 +31,9 @@ async function start(){
  })
  search()
 }
-function search(){
+let revision=0
+async function search(){
+ const current=++revision;let fallback=false
  if(!data)return
  out.replaceChildren()
  if(!q.value.trim()){statusLine.textContent=data.length.toLocaleString()+' dictionary entries';return}
@@ -45,7 +47,20 @@ function search(){
  }
  }
  const seen=new Set()
- for(const [i] of [...scores].sort((a,b)=>b[1]-a[1])){
+ let rows=[...scores].sort((a,b)=>b[1]-a[1])
+ if(el('#smart').checked){
+  statusLine.textContent='Ranking on your device…'
+  const candidates=new Map(rows.slice(0,24))
+  for(const [i,item] of data.entries()){
+   if(item.length!==2)break
+   const kind=/[.?!]$/.test(item[0])?3:item[0].includes(' ')?2:1
+   if((!type||type===kind)&&!candidates.has(i))candidates.set(i,0)
+  }
+  try{rows=await rank(q.value,[...candidates])}
+  catch(e){console.error(e);fallback=true;model=null}
+  if(current!==revision)return
+ }
+ for(const [i] of rows){
  const [name,d]=data[i]
  if(seen.has(name.toLowerCase()))continue
  seen.add(name.toLowerCase())
@@ -57,11 +72,11 @@ function search(){
  out.append(row)
  if(seen.size===10)break
  }
- statusLine.textContent=seen.size?'Top matches':'No matches. Try different keywords or all results.'
+ statusLine.textContent=fallback?'MiniLM unavailable · Keyword results':seen.size?'Top matches':'No matches. Try different keywords or all results.'
 }
 el('form').onsubmit=e=>{e.preventDefault();search()}
 q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();search()}}
-el('input').onchange=el('select').onchange=search
+el('#smart').onchange=el('input').onchange=el('select').onchange=search
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{q.value=b.textContent;el('select').selectedIndex=0;search()}
 start().catch(()=>statusLine.textContent='Dictionary unavailable. Use a modern browser and a static server.')
 </script></html>
